@@ -456,6 +456,27 @@ BUCKET=$(aws cloudformation describe-stacks --stack-name course-registration --r
 aws s3 cp samples/T01_valid.json "s3://$BUCKET/incoming/"
 ```
 
+### Alternative: deploy from the console only
+
+CloudShell can be unavailable, for example while AWS is still verifying a new account. The same
+stack can then be created from the console. This is how the run in
+[docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) was deployed.
+
+1. Create a private S3 bucket in `eu-north-1` for the artifacts.
+2. Run `python scripts/console/package.py <artifact-bucket>` and upload every file in `build/`
+   except the two `.yaml` files to that bucket.
+3. In CloudFormation create the stack `course-registration` from `build/course-registration.yaml`
+   and tick the capability boxes.
+4. Create the stack `course-registration-tools` from `build/tools.yaml`. It holds one helper Lambda
+   that is not part of the application.
+5. In the Lambda console test `course-registration-tools` with `{"action": "seed"}`, then
+   `{"action": "run"}`. The second call runs all scenarios in about five minutes and stores the
+   report in the reports bucket under `tools/`.
+
+To stop the schedule, update the `course-registration` stack with `ScheduleState=DISABLED`. To clean
+up, delete the tools stack, empty the incoming and reports buckets, delete the main stack, then
+delete the artifact bucket.
+
 **Fault injection** (used by T9 and T10): a request may contain
 `"simulate": {"transientFailure": "<State>"}` (fails twice, then succeeds) or
 `{"permanentFailure": "<State>", "failOnCourse": "<courseId>"}`. Supported states:
@@ -476,7 +497,8 @@ The shared SAM deployment bucket (stack `aws-sam-cli-managed-default`) is left i
 * [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md): T1-T13 inputs, expected results and the results
   of the **local** run.
 * [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md): results from the **deployed AWS stack**, generated
-  by `scripts/run_scenarios.py`.
+  by `scripts/run_scenarios.py`. Latest run (2026-12-13, `eu-north-1`): 21 of 21 scenarios passed,
+  including T13 started by EventBridge Scheduler.
 
 ```bash
 # Local, no AWS account needed
@@ -513,7 +535,7 @@ infrastructure/      readable copies of the EventBridge rule and schedule
 src/                 Lambda functions and the shared layer
 data/                seed data (fictional)
 samples/             registration request files (T.. and extra X.. cases)
-scripts/             deploy, destroy, seed, run_scenarios
+scripts/             deploy, destroy, seed, run_scenarios, console/ (deploy without a CLI)
 tests/               unit and integration tests
 docs/                diagram and test documents
 ```
