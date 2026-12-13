@@ -1,0 +1,15 @@
+{
+  "registrationId": "REG-T05",
+  "studentId": "STU-105",
+  "semester": "2026-FALL",
+  "courses": [
+    {
+      "courseId": "ART1001",
+      "sectionId": "01"
+    },
+    {
+      "courseId": "ENG3001",
+      "sectionId": "01"
+    }
+  ]
+}

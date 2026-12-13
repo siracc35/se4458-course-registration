@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+packaged.yaml
+
+# Secrets and local settings
+.env
+*.pem
+.aws/
+
+# Tools and editors
+node_modules/
+.idea/
+.vscode/
+.DS_Store
+*.log

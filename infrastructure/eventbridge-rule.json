@@ -1,0 +1,21 @@
+{
+  "Comment": "Readable copy of the RegistrationUploadRule resource in template.yaml (the deployed source of truth).",
+  "Description": "Start the registration workflow for new request files only",
+  "EventPattern": {
+    "source": ["aws.s3"],
+    "detail-type": ["Object Created"],
+    "detail": {
+      "bucket": { "name": ["<IncomingBucketName>"] },
+      "object": { "key": [{ "wildcard": "incoming/*.json" }] }
+    }
+  },
+  "Targets": [
+    {
+      "Id": "RegistrationWorkflow",
+      "Arn": "<RegistrationStateMachineArn>",
+      "RoleArn": "<EventRuleRoleArn>",
+      "RetryPolicy": { "MaximumRetryAttempts": 10, "MaximumEventAgeInSeconds": 3600 },
+      "DeadLetterConfig": { "Arn": "<DeadLetterQueueArn>" }
+    }
+  ]
+}

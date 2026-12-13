@@ -1,0 +1,23 @@
+[
+  {"studentId": "STU-101", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-102", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-103", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-104", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-105", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-106", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-107", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-108", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-109", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-110", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-111", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-112", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-121", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-122", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-123", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-124", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-125", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-126", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-127", "courseId": "SE2226", "status": "PASSED", "grade": "BB", "semester": "2025-SPRING"},
+  {"studentId": "STU-104", "courseId": "SE3355", "status": "FAILED", "grade": "FF", "semester": "2025-FALL"},
+  {"studentId": "STU-125", "courseId": "SE3355", "status": "WITHDRAWN", "grade": "W", "semester": "2025-FALL"}
+]

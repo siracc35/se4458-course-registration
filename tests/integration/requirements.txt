@@ -1,0 +1,4 @@
+boto3
+moto[dynamodb,s3,sns,sqs,stepfunctions]>=5.1
+pytest
+pyyaml

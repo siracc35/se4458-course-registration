@@ -1,0 +1,14 @@
+{
+  "Comment": "Readable copy of the ReportingSchedule resource in template.yaml (the deployed source of truth).",
+  "Description": "Generate the registration summary report",
+  "ScheduleExpression": "rate(5 minutes)",
+  "State": "ENABLED",
+  "FlexibleTimeWindow": { "Mode": "OFF" },
+  "Target": {
+    "Arn": "<ReportingStateMachineArn>",
+    "RoleArn": "<SchedulerRoleArn>",
+    "Input": "{}",
+    "RetryPolicy": { "MaximumRetryAttempts": 3, "MaximumEventAgeInSeconds": 300 },
+    "DeadLetterConfig": { "Arn": "<DeadLetterQueueArn>" }
+  }
+}

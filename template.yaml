@@ -1,0 +1,712 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless university course registration (Step Functions, Lambda, EventBridge, DynamoDB, S3)
+
+Parameters:
+  ActiveSemester:
+    Type: String
+    Default: 2026-FALL
+    Description: Semester that accepts registrations
+  EnableFaultInjection:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Honour the "simulate" field of a request (demonstration only)
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+    Description: State of the reporting schedule (disable it after the demonstration)
+  NotificationEmail:
+    Type: String
+    Default: ""
+    Description: Optional e-mail address subscribed to the notification topic
+
+Conditions:
+  HasNotificationEmail: !Not [!Equals [!Ref NotificationEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    Handler: app.handler
+    MemorySize: 256
+    Layers:
+      - !Ref CommonLayer
+    Environment:
+      Variables:
+        STUDENTS_TABLE: !Ref StudentsTable
+        COURSES_TABLE: !Ref CoursesTable
+        SECTIONS_TABLE: !Ref SectionsTable
+        HISTORY_TABLE: !Ref HistoryTable
+        REGISTRATIONS_TABLE: !Ref RegistrationsTable
+        ITEMS_TABLE: !Ref ItemsTable
+        ENROLLMENTS_TABLE: !Ref EnrollmentsTable
+        LOADS_TABLE: !Ref LoadsTable
+        INCOMING_BUCKET: !Ref IncomingBucket
+        REPORTS_BUCKET: !Ref ReportsBucket
+        NOTIFICATION_TOPIC_ARN: !Ref NotificationTopic
+        ACTIVE_SEMESTER: !Ref ActiveSemester
+        ENABLE_FAULT_INJECTION: !Ref EnableFaultInjection
+
+Resources:
+  # ---------- Storage ----------
+  IncomingBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      NotificationConfiguration:
+        EventBridgeConfiguration:
+          EventBridgeEnabled: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  ReportsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  StudentsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: studentId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: studentId
+          KeyType: HASH
+
+  CoursesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: courseId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: courseId
+          KeyType: HASH
+
+  SectionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: semester
+          AttributeType: S
+        - AttributeName: sectionKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: semester
+          KeyType: HASH
+        - AttributeName: sectionKey
+          KeyType: RANGE
+
+  HistoryTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: studentId
+          AttributeType: S
+        - AttributeName: courseId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: studentId
+          KeyType: HASH
+        - AttributeName: courseId
+          KeyType: RANGE
+
+  RegistrationsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: registrationId
+          AttributeType: S
+        - AttributeName: semester
+          AttributeType: S
+      KeySchema:
+        - AttributeName: registrationId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: semester-index
+          KeySchema:
+            - AttributeName: semester
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  ItemsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: registrationId
+          AttributeType: S
+        - AttributeName: sectionKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: registrationId
+          KeyType: HASH
+        - AttributeName: sectionKey
+          KeyType: RANGE
+
+  EnrollmentsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: studentId
+          AttributeType: S
+        - AttributeName: enrollmentKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: studentId
+          KeyType: HASH
+        - AttributeName: enrollmentKey
+          KeyType: RANGE
+
+  LoadsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: studentId
+          AttributeType: S
+        - AttributeName: semester
+          AttributeType: S
+      KeySchema:
+        - AttributeName: studentId
+          KeyType: HASH
+        - AttributeName: semester
+          KeyType: RANGE
+
+  # ---------- Messaging ----------
+  NotificationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Course Registration
+
+  NotificationEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasNotificationEmail
+    Properties:
+      TopicArn: !Ref NotificationTopic
+      Protocol: email
+      Endpoint: !Ref NotificationEmail
+
+  # Events that could not start a workflow end up here.
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+
+  DeadLetterQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref DeadLetterQueue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt DeadLetterQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt RegistrationUploadRule.Arn
+
+  # ---------- Lambda ----------
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      Description: Shared code of the registration functions
+      ContentUri: src/common/
+      CompatibleRuntimes: [python3.13]
+      CompatibleArchitectures: [arm64]
+      RetentionPolicy: Delete
+
+  ValidateRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-validate-request
+      Description: Validate the uploaded request and claim its registrationId
+      CodeUri: src/functions/validate_request/
+      Timeout: 30
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub ${IncomingBucket.Arn}/incoming/*
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt RegistrationsTable.Arn
+
+  CheckEligibilityFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-check-eligibility
+      Description: Check student existence, status and semester
+      CodeUri: src/functions/check_eligibility/
+      Timeout: 15
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt StudentsTable.Arn
+
+  CheckTuitionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-check-tuition
+      Description: Check outstanding tuition balance
+      CodeUri: src/functions/check_tuition/
+      Timeout: 15
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt StudentsTable.Arn
+
+  CheckCourseFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-check-course
+      Description: Read-only checks for one requested course
+      CodeUri: src/functions/check_course/
+      Timeout: 30
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource:
+                - !GetAtt SectionsTable.Arn
+                - !GetAtt CoursesTable.Arn
+                - !GetAtt HistoryTable.Arn
+                - !GetAtt EnrollmentsTable.Arn
+
+  EvaluatePlanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-evaluate-plan
+      Description: Apply timetable and credit limit across the request
+      CodeUri: src/functions/evaluate_plan/
+      Timeout: 30
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource:
+                - !GetAtt StudentsTable.Arn
+                - !GetAtt LoadsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !GetAtt EnrollmentsTable.Arn
+
+  EnrollCourseFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-enroll-course
+      Description: Reserve one seat and its credits atomically
+      CodeUri: src/functions/enroll_course/
+      Timeout: 30
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource:
+                - !GetAtt StudentsTable.Arn
+                - !GetAtt CoursesTable.Arn
+                - !GetAtt SectionsTable.Arn
+                - !GetAtt LoadsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:PutItem]
+              Resource: !GetAtt EnrollmentsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource:
+                - !GetAtt SectionsTable.Arn
+                - !GetAtt LoadsTable.Arn
+
+  FinalizeRegistrationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-finalize-registration
+      Description: Persist course results and the final status
+      CodeUri: src/functions/finalize_registration/
+      Timeout: 30
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt RegistrationsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:BatchWriteItem]
+              Resource: !GetAtt ItemsTable.Arn
+
+  NotifyStudentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-notify-student
+      Description: Publish the simulated student notification
+      CodeUri: src/functions/notify_student/
+      Timeout: 30
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref NotificationTopic
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt RegistrationsTable.Arn
+
+  HandleFailureFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-handle-failure
+      Description: Compensate a failed registration and mark it FAILED
+      CodeUri: src/functions/handle_failure/
+      Timeout: 60
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt RegistrationsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:DeleteItem]
+              Resource: !GetAtt EnrollmentsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource:
+                - !GetAtt SectionsTable.Arn
+                - !GetAtt LoadsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:BatchWriteItem]
+              Resource: !GetAtt ItemsTable.Arn
+
+  ReportRegistrationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-report-registrations
+      Description: Summarise registration requests of a semester
+      CodeUri: src/functions/report_registrations/
+      Timeout: 60
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !Sub ${RegistrationsTable.Arn}/index/semester-index
+
+  ReportOccupancyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-report-occupancy
+      Description: Summarise section occupancy of a semester
+      CodeUri: src/functions/report_occupancy/
+      Timeout: 60
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !GetAtt SectionsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt CoursesTable.Arn
+
+  GenerateReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-generate-report
+      Description: Write the JSON, HTML and CSV report to S3
+      CodeUri: src/functions/generate_report/
+      Timeout: 60
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub ${ReportsBucket.Arn}/reports/*
+            - Effect: Allow
+              Action: [s3:ListBucket]
+              Resource: !GetAtt ReportsBucket.Arn
+
+  # ---------- Workflows ----------
+  RegistrationStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-registration
+      Type: STANDARD
+      DefinitionUri: statemachines/registration.asl.json
+      DefinitionSubstitutions:
+        ValidateRequestFunctionArn: !GetAtt ValidateRequestFunction.Arn
+        CheckEligibilityFunctionArn: !GetAtt CheckEligibilityFunction.Arn
+        CheckTuitionFunctionArn: !GetAtt CheckTuitionFunction.Arn
+        CheckCourseFunctionArn: !GetAtt CheckCourseFunction.Arn
+        EvaluatePlanFunctionArn: !GetAtt EvaluatePlanFunction.Arn
+        EnrollCourseFunctionArn: !GetAtt EnrollCourseFunction.Arn
+        FinalizeRegistrationFunctionArn: !GetAtt FinalizeRegistrationFunction.Arn
+        NotifyStudentFunctionArn: !GetAtt NotifyStudentFunction.Arn
+        HandleFailureFunctionArn: !GetAtt HandleFailureFunction.Arn
+        RegistrationsTableName: !Ref RegistrationsTable
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource:
+                - !GetAtt ValidateRequestFunction.Arn
+                - !GetAtt CheckEligibilityFunction.Arn
+                - !GetAtt CheckTuitionFunction.Arn
+                - !GetAtt CheckCourseFunction.Arn
+                - !GetAtt EvaluatePlanFunction.Arn
+                - !GetAtt EnrollCourseFunction.Arn
+                - !GetAtt FinalizeRegistrationFunction.Arn
+                - !GetAtt NotifyStudentFunction.Arn
+                - !GetAtt HandleFailureFunction.Arn
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt RegistrationsTable.Arn
+
+  ReportingStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-reporting
+      Type: STANDARD
+      DefinitionUri: statemachines/reporting.asl.json
+      DefinitionSubstitutions:
+        ReportRegistrationsFunctionArn: !GetAtt ReportRegistrationsFunction.Arn
+        ReportOccupancyFunctionArn: !GetAtt ReportOccupancyFunction.Arn
+        GenerateReportFunctionArn: !GetAtt GenerateReportFunction.Arn
+        ActiveSemester: !Ref ActiveSemester
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource:
+                - !GetAtt ReportRegistrationsFunction.Arn
+                - !GetAtt ReportOccupancyFunction.Arn
+                - !GetAtt GenerateReportFunction.Arn
+
+  # ---------- Event-driven trigger ----------
+  RegistrationUploadRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Start the registration workflow for new request files only
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket:
+            name: [!Ref IncomingBucket]
+          object:
+            key:
+              - wildcard: incoming/*.json
+      Targets:
+        - Id: RegistrationWorkflow
+          Arn: !Ref RegistrationStateMachine
+          RoleArn: !GetAtt EventRuleRole.Arn
+          RetryPolicy:
+            MaximumRetryAttempts: 10
+            MaximumEventAgeInSeconds: 3600
+          DeadLetterConfig:
+            Arn: !GetAtt DeadLetterQueue.Arn
+
+  EventRuleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: start-registration
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Ref RegistrationStateMachine
+
+  # ---------- Scheduled trigger ----------
+  ReportingSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Generate the registration summary report
+      ScheduleExpression: rate(5 minutes)
+      State: !Ref ScheduleState
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !Ref ReportingStateMachine
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: "{}"
+        RetryPolicy:
+          MaximumRetryAttempts: 3
+          MaximumEventAgeInSeconds: 300
+        DeadLetterConfig:
+          Arn: !GetAtt DeadLetterQueue.Arn
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: start-reporting
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Ref ReportingStateMachine
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt DeadLetterQueue.Arn
+
+  # ---------- Monitoring ----------
+  RegistrationFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A registration execution failed
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref RegistrationStateMachine
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  ReportingFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A reporting execution failed
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref ReportingStateMachine
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  DeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: An event could not be delivered to a workflow
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt DeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub ${AWS::StackName}-${AWS::Region}
+      DashboardBody: !Sub |
+        {"widgets": [
+          {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "Registration executions", "region": "${AWS::Region}", "stat": "Sum", "period": 60, "metrics": [["AWS/States", "ExecutionsStarted", "StateMachineArn", "${RegistrationStateMachine}"], ["AWS/States", "ExecutionsSucceeded", "StateMachineArn", "${RegistrationStateMachine}"], ["AWS/States", "ExecutionsFailed", "StateMachineArn", "${RegistrationStateMachine}"]]}},
+          {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "Reporting executions", "region": "${AWS::Region}", "stat": "Sum", "period": 60, "metrics": [["AWS/States", "ExecutionsStarted", "StateMachineArn", "${ReportingStateMachine}"], ["AWS/States", "ExecutionsSucceeded", "StateMachineArn", "${ReportingStateMachine}"], ["AWS/States", "ExecutionsFailed", "StateMachineArn", "${ReportingStateMachine}"]]}},
+          {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Lambda errors", "region": "${AWS::Region}", "stat": "Sum", "period": 60, "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${ValidateRequestFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${CheckEligibilityFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${CheckTuitionFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${CheckCourseFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${EvaluatePlanFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${EnrollCourseFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${FinalizeRegistrationFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${NotifyStudentFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${HandleFailureFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${ReportRegistrationsFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${ReportOccupancyFunction}"], ["AWS/Lambda", "Errors", "FunctionName", "${GenerateReportFunction}"]]}},
+          {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Lambda throttles", "region": "${AWS::Region}", "stat": "Sum", "period": 60, "metrics": [["AWS/Lambda", "Throttles", "FunctionName", "${ValidateRequestFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${CheckEligibilityFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${CheckTuitionFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${CheckCourseFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${EvaluatePlanFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${EnrollCourseFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${FinalizeRegistrationFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${NotifyStudentFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${HandleFailureFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${ReportRegistrationsFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${ReportOccupancyFunction}"], ["AWS/Lambda", "Throttles", "FunctionName", "${GenerateReportFunction}"]]}}
+        ]}
+
+Outputs:
+  IncomingBucketName:
+    Value: !Ref IncomingBucket
+  ReportsBucketName:
+    Value: !Ref ReportsBucket
+  RegistrationStateMachineArn:
+    Value: !Ref RegistrationStateMachine
+  ReportingStateMachineArn:
+    Value: !Ref ReportingStateMachine
+  StudentsTableName:
+    Value: !Ref StudentsTable
+  CoursesTableName:
+    Value: !Ref CoursesTable
+  SectionsTableName:
+    Value: !Ref SectionsTable
+  HistoryTableName:
+    Value: !Ref HistoryTable
+  RegistrationsTableName:
+    Value: !Ref RegistrationsTable
+  ItemsTableName:
+    Value: !Ref ItemsTable
+  EnrollmentsTableName:
+    Value: !Ref EnrollmentsTable
+  LoadsTableName:
+    Value: !Ref LoadsTable

@@ -1,0 +1,6 @@
+[
+  {"studentId": "STU-107", "semester": "2026-FALL", "courseId": "MATH2261", "sectionId": "01"},
+  {"studentId": "STU-125", "semester": "2026-FALL", "courseId": "ENG3001", "sectionId": "01"},
+  {"studentId": "STU-198", "semester": "2026-FALL", "courseId": "ART1001", "sectionId": "01"},
+  {"studentId": "STU-199", "semester": "2026-FALL", "courseId": "ART1001", "sectionId": "01"}
+]

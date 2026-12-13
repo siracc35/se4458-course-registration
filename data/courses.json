@@ -1,0 +1,14 @@
+[
+  {"courseId": "SE2226", "courseName": "Data Structures and Algorithms", "credits": 6, "prerequisites": []},
+  {"courseId": "SE3355", "courseName": "Web Application Development", "credits": 6, "prerequisites": ["SE2226"]},
+  {"courseId": "SE4402", "courseName": "Software Project Management", "credits": 6, "prerequisites": ["SE2226"]},
+  {"courseId": "SE4453", "courseName": "Cloud Computing", "credits": 6, "prerequisites": ["SE2226"]},
+  {"courseId": "SE4458", "courseName": "Software for Large Scale Systems", "credits": 6, "prerequisites": ["SE2226"]},
+  {"courseId": "SE4461", "courseName": "Distributed Systems Engineering", "credits": 6, "prerequisites": ["SE3355"]},
+  {"courseId": "SE4475", "courseName": "Special Topics in Serverless Computing", "credits": 3, "prerequisites": ["SE2226"]},
+  {"courseId": "MATH2261", "courseName": "Probability and Statistics", "credits": 6, "prerequisites": []},
+  {"courseId": "COMP4350", "courseName": "Machine Learning", "credits": 6, "prerequisites": ["MATH2261"]},
+  {"courseId": "ENG3001", "courseName": "Technical Writing", "credits": 3, "prerequisites": []},
+  {"courseId": "PHIL1001", "courseName": "Engineering Ethics", "credits": 3, "prerequisites": []},
+  {"courseId": "ART1001", "courseName": "History of Design", "credits": 3, "prerequisites": []}
+]

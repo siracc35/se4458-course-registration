@@ -1,0 +1,19 @@
+[
+  {"semester": "2026-FALL", "courseId": "SE2226", "sectionId": "01", "capacity": 60, "schedule": [{"day": "MON", "start": "14:00", "end": "16:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE3355", "sectionId": "01", "capacity": 30, "schedule": [{"day": "TUE", "start": "09:00", "end": "11:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE3355", "sectionId": "02", "capacity": 35, "schedule": [{"day": "WED", "start": "13:00", "end": "15:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE3355", "sectionId": "03", "capacity": 25, "schedule": [{"day": "FRI", "start": "13:00", "end": "15:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE4402", "sectionId": "01", "capacity": 30, "schedule": [{"day": "THU", "start": "09:00", "end": "11:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE4402", "sectionId": "02", "capacity": 25, "schedule": [{"day": "FRI", "start": "09:00", "end": "11:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE4453", "sectionId": "01", "capacity": 30, "schedule": [{"day": "MON", "start": "11:00", "end": "13:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE4458", "sectionId": "01", "capacity": 40, "schedule": [{"day": "MON", "start": "09:00", "end": "11:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE4458", "sectionId": "02", "capacity": 30, "schedule": [{"day": "THU", "start": "13:00", "end": "15:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE4461", "sectionId": "01", "capacity": 30, "schedule": [{"day": "TUE", "start": "13:00", "end": "15:50"}]},
+  {"semester": "2026-FALL", "courseId": "SE4475", "sectionId": "01", "capacity": 1, "schedule": [{"day": "TUE", "start": "18:00", "end": "20:50"}]},
+  {"semester": "2026-FALL", "courseId": "MATH2261", "sectionId": "01", "capacity": 45, "schedule": [{"day": "WED", "start": "09:00", "end": "11:50"}]},
+  {"semester": "2026-FALL", "courseId": "COMP4350", "sectionId": "01", "capacity": 30, "schedule": [{"day": "THU", "start": "16:00", "end": "18:50"}]},
+  {"semester": "2026-FALL", "courseId": "ENG3001", "sectionId": "01", "capacity": 50, "schedule": [{"day": "TUE", "start": "16:00", "end": "17:50"}]},
+  {"semester": "2026-FALL", "courseId": "ENG3001", "sectionId": "02", "capacity": 50, "schedule": [{"day": "MON", "start": "11:50", "end": "13:30"}]},
+  {"semester": "2026-FALL", "courseId": "PHIL1001", "sectionId": "01", "capacity": 40, "schedule": [{"day": "WED", "start": "10:00", "end": "11:50"}]},
+  {"semester": "2026-FALL", "courseId": "ART1001", "sectionId": "01", "capacity": 2, "schedule": [{"day": "FRI", "start": "16:00", "end": "17:50"}]}
+]
