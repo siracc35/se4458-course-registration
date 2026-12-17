@@ -426,6 +426,10 @@ then released) and `TECHNICAL_FAILURE` (not processed).
 
 ## 6. Deployment and configuration
 
+> The running reference deployment was created with the [console path](#alternative-deploy-from-the-console-only)
+> below. CloudShell stayed unavailable while AWS was verifying the new account, so `deploy.sh` and
+> `destroy.sh` have not been run against AWS.
+
 Deployment runs from **AWS CloudShell** in `eu-north-1`, which already has the AWS CLI, SAM CLI,
 Python and boto3. No Docker or local build is needed. The signed-in user needs permission to create
 the resources in `template.yaml`, including IAM roles.
